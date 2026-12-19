@@ -280,10 +280,10 @@ async def adjust(request: Request, authorization: str | None = Header(None)):
         payload = await request.json()
         attempt_id = payload.get('attempt_id')
         adjustment = payload.get('manual_adjustment')
-        if type(attempt_id) is not int or type(adjustment) is not int or not (0 <= adjustment <= 30):
+        if type(attempt_id) is not int or type(adjustment) is not int or not (0 <= adjustment <= 50):
             raise ValueError()
     except (ValueError, TypeError, AttributeError):
-        raise HTTPException(400, 'Корректировка должна быть целым числом от 0 до 30') from None
+        raise HTTPException(400, 'Корректировка должна быть целым числом от 0 до 50') from None
 
     def save():
         if not db.member(chat_id, user_id):
