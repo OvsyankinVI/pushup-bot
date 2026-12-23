@@ -1,0 +1,28 @@
+name: Keep production awake
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Moscow UTC+3: 08:00-11:50 and 16:00-21:50.
+    - cron: '*/10 5-8,13-18 * * *'
+
+permissions: {}
+
+concurrency:
+  group: keep-production-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wake production backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            --connect-timeout 30 --max-time 120 \
+            --retry 2 --retry-all-errors --retry-delay 5 --retry-max-time 240 \
+            --write-out '\nHTTP %{http_code}; total %{time_total}s\n' \
+            https://pushup-bot-kf5u.onrender.com/
