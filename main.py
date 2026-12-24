@@ -11,6 +11,7 @@ from app.admin_alerts import send_admin_alert
 from app.analysis_worker import worker_loop
 from app.config import Settings
 from app.database import Database
+from app.debts import router as debt_router, catch_up, debt_loop
 from app.safe_logging import log_exception
 from app.summaries import format_summary, midnight_report_date, today_moscow
 from app.telegram_bot import build_application, update_failed
@@ -48,9 +49,14 @@ async def lifespan(app):
             worker_task = None
             if settings.pushup_analysis_enabled:
                 worker_task = asyncio.create_task(worker_loop(telegram, settings, db, analysis_lock))
+            debt_task = (asyncio.create_task(debt_loop(db, settings.telegram_chat_id))
+                         if settings.telegram_chat_id is not None and settings.pushup_analysis_enabled else None)
             try:
                 yield
             finally:
+                if debt_task:
+                    debt_task.cancel()
+                    await asyncio.gather(debt_task, return_exceptions=True)
                 if media_task:
                     media_task.cancel()
                     try:
@@ -71,6 +77,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(miniapp_router)
+app.include_router(debt_router)
 app.include_router(sick_leave_router)
 
 
@@ -125,6 +132,8 @@ async def send_summary(request, secret, kind):
     check_secret(secret, settings.cron_secret)
     if settings.telegram_chat_id is None:
         raise HTTPException(503, 'TELEGRAM_CHAT_ID is not configured')
+    if kind == 'midnight' and settings.pushup_analysis_enabled:
+        await catch_up(request.app.state.db, settings.telegram_chat_id)
     day = midnight_report_date() if kind == 'midnight' else today_moscow()
     try:
         members, reported, totals = await asyncio.to_thread(

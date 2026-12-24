@@ -11,7 +11,7 @@ from telegram.ext import Application, CommandHandler, MessageHandler, filters
 from app.pose_analysis import analyze_pose_visibility
 from app.pushup_classification import classify_pushup_attempt
 from app.safe_logging import log_exception
-from app.summaries import format_summary, format_daily_debt, today_moscow, weekly_summary
+from app.summaries import format_summary, format_daily_debt, today_moscow, video_report_date, weekly_summary
 from app.world_pose_analysis import analyze_world_landmarks
 
 logger=logging.getLogger(__name__);update_failed=ContextVar('update_failed',default=False)
@@ -142,7 +142,7 @@ def build_application(settings,db):
                      or getattr(update.message, 'forward_from', None) is not None
                      or getattr(update.message, 'forward_from_chat', None) is not None)
         owner_id = user.id
-        day = today_moscow()
+        day = video_report_date(update.message)
         if forwarded:
             if not await asyncio.to_thread(db.forwarded_videos_enabled, chat_id):
                 await safe_reply(update.message,
@@ -163,14 +163,6 @@ def build_application(settings,db):
                 await safe_reply(update.message,
                     '❌ Автор пересланного кружка не найден среди зарегистрированных участников чата. Отжимания не засчитаны.')
                 return
-            # Credit the day of the original video, not the date of forwarding.
-            from datetime import timezone
-            from zoneinfo import ZoneInfo
-            original_date = getattr(origin, 'date', None) or getattr(update.message, 'forward_date', None)
-            if original_date is not None:
-                if original_date.tzinfo is None:
-                    original_date = original_date.replace(tzinfo=timezone.utc)
-                day = original_date.astimezone(ZoneInfo('Europe/Moscow')).date()
         else:
             member = await asyncio.to_thread(db.member, chat_id, owner_id)
             if not member or not member['active']:

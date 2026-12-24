@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 MOSCOW = ZoneInfo('Europe/Moscow')
@@ -10,6 +10,16 @@ def today_moscow(now: datetime | None = None) -> date:
     if now is not None and now.tzinfo is None:
         raise ValueError('Требуется datetime с часовым поясом')
     return (now or datetime.now(MOSCOW)).astimezone(MOSCOW).date()
+
+
+def video_report_date(message) -> date:
+    """Use Telegram send time, even when the relay crosses midnight."""
+    origin = getattr(message, 'forward_origin', None)
+    sent = (getattr(origin, 'date', None) or getattr(message, 'forward_date', None)
+            or message.date)
+    if sent.tzinfo is None:
+        sent = sent.replace(tzinfo=timezone.utc)
+    return today_moscow(sent)
 
 
 def midnight_report_date(now: datetime | None = None) -> date:
