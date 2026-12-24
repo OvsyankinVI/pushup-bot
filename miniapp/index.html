@@ -212,11 +212,63 @@ function renderSickLeaves(){let h='<div class="topline"><h1>🏥 Больняк�
 function editSickLeave(id){const x=sickData.leaves.find(x=>x.id===id);sickEditor=x?{...x}:{patient_id:data.members[0]?.id,starts_on:data.date,ends_on:data.date};draw()}
 async function saveSickLeave(){const x=sickEditor;const body={patient_id:Number($('#sick-patient').value),starts_on:$('#sick-start').value,ends_on:$('#sick-end').value};if(!body.patient_id||!body.starts_on||!body.ends_on||body.ends_on<body.starts_on){alert('Заполните пациента и корректный период');return}try{await sickRequest(x.id?'PATCH':'POST',x.id?'/'+x.id:'',body);sickEditor=null;await loadSickLeaves()}catch(e){alert(e.message)}}
 async function deleteSickLeave(id){if(!confirm('Аннулировать больничный?'))return;try{await sickRequest('DELETE','/'+id);await loadSickLeaves()}catch(e){alert(e.message)}}
-async function saveDoctors(){const ids=[...document.querySelectorAll('.doctor-check:checked')].map(x=>Number(x.value));try{await sickRequest('PUT','/doctors',{doctor_ids:ids});await loadSickLeaves();alert('Врачи обновлены')}catch(e){alert(e.message)}}
-
+const roleDraft={doctor:null,collector:null};
+const savingRoles={doctor:false,collector:false};
+function assignedIds(role){
+    return role==='doctor'?sickData?.doctors:ledger?.collectors;
+}
+function toggleRole(role,id,checked){
+    const selected=roleDraft[role]??=new Set(assignedIds(role));
+    if(checked)selected.add(id);else selected.delete(id);
+}
+function rolePanel(role){
+    const doctors=role==='doctor';
+    const title=doctors?'👨‍⚕️ Назначить врачей':'🕵️ Назначить коллекторов';
+    const start='<div class="card"><h2>'+title+'</h2>';
+    const assigned=assignedIds(role);
+    if(doctors&&sickError)return start+'<p class="error">'+esc(sickError)+'</p><button class="history-button" onclick="loadSickLeaves()">Повторить</button></div>';
+    if(!assigned)return start+(doctors?'Загружаем…':debtStatus())+'</div>';
+    const selected=roleDraft[role]??new Set(assigned);
+    const disabled=savingRoles[role]?' disabled':'';
+    const label=doctors?'Сохранить врачей':'Сохранить коллекторов';
+    return start+'<p class="muted">Выберите одного или нескольких участников</p>'+data.members.map(m=>
+        '<label style="display:block;padding:9px"><input class="'+role+'-check" type="checkbox" value="'+m.id+'" onchange="toggleRole(\''+role+'\','+m.id+',this.checked)"'+(selected.has(m.id)?' checked':'')+disabled+'> '+esc(m.name)+'</label>'
+    ).join('')+'<button class="history-button" onclick="saveRoles(\''+role+'\')"'+disabled+'>'+(disabled?'Сохраняем…':label)+'</button></div>';
+}
+async function saveRoles(role){
+    const assigned=assignedIds(role);
+    if(!assigned||savingRoles[role])return;
+    const selected=roleDraft[role];
+    if(!selected){alert('Изменений нет');return}
+    savingRoles[role]=true;draw();
+    try{
+        if(role==='doctor'){
+            await sickRequest('PUT','/doctors',{doctor_ids:[...selected]});
+            roleDraft.doctor=null;
+            await loadSickLeaves();
+            alert('Врачи обновлены');
+        }else{
+            const changed=data.members.filter(m=>assigned.includes(m.id)!==selected.has(m.id));
+            for(const m of changed.sort((a,b)=>Number(selected.has(a.id))-Number(selected.has(b.id)))){
+                await debtRequest('/collectors',{user_id:m.id,appoint:selected.has(m.id)});
+            }
+            roleDraft.collector=null;
+            await refreshDebts();
+            alert('Коллекторы обновлены');
+        }
+    }catch(e){
+        if(role==='collector')await refreshDebts();
+        alert('Не все изменения сохранены. '+e.message+' Проверьте выбор и повторите сохранение.');
+    }finally{
+        savingRoles[role]=false;draw();
+    }
+}
 let ledger=null, debtBusy=false, debtError='', debtNote='', debtVersion=0;
 const canCollect=()=>data.is_admin||data.is_collector;
 function switchTab(index){
+    if(tab===4&&index!==4){
+        for(const role of ['doctor','collector'])if(!savingRoles[role])roleDraft[role]=null;
+    }
     tab=index; viewedPerson=null; debtNote='';
     if(index===3||index===4) refreshDebts();
     if(index===2||index===4) loadSickLeaves();
@@ -276,26 +328,13 @@ function resolveDebt(id,action){
     }[action];
     changeDebt('/'+id+'/actions',{action},label+'\n'+copy[0],copy[1]);
 }
-function setCollector(id,appoint){
-    const name=data.members.find(m=>m.id===id).name;
-    changeDebt('/collectors',{user_id:id,appoint},name+'\n'+(appoint?'Назначить коллектором?':'Отозвать права коллектора?'),
-        appoint?'Коллектор назначен.':'Права отозваны.');
-}
 function debtStatus(){
     return (debtNote?'<p role="status" class="card">'+esc(debtNote)+'</p>':'')+
         (debtError?'<div class="card error">'+esc(debtError)+' <button class="debt-btn" onclick="refreshDebts()">Повторить</button></div>':
         !ledger?'<div class="card">Загружаем…</div>':'');
 }
-function collectorsPanel(){
-    let h='<h2>Коллекторы</h2>'+debtStatus();
-    if(!ledger)return h;
-    return h+'<div class="card debt-card"><p class="muted">Могут напоминать о штрафах и закрывать чужие долги.</p>'+data.members.map(m=>{
-        const on=ledger.collectors.includes(m.id);
-        return '<div class="debt-line"><span>'+esc(m.name)+'</span><button class="debt-btn" '+(debtBusy?'disabled':'')+' onclick="setCollector('+m.id+','+!on+')">'+(on?'Отозвать':'Назначить')+'</button></div>';
-    }).join('')+'</div>';
-}
 function renderDebts(){
-    let h='<div class="topline"><h1>Должники</h1><button class="debt-btn" onclick="refreshDebts()" '+(debtBusy?'disabled':'')+'>Обновить</button></div>'+debtStatus();
+    let h='<div class="topline"><h1>Должники</h1></div>'+debtStatus();
     if(!ledger)return h;
     if(!ledger.active)return h+'<div class="card">Учёт долгов пока выключен.</div>';
     if(!ledger.debts.length)return h+'<div class="card">🙌 Все штрафы закрыты</div>';
@@ -327,8 +366,7 @@ html+='<section class="profile-section"><div class="profile-section-title"><span
 if(tab===2){html=renderSickLeaves()}
 if(tab===3&&canCollect()){html=renderDebts()}
 if(tab===4&&data.is_admin){html='<div class="topline"><h1>Настройки</h1></div><div class="card" style="padding:22px"><h2>🎯 Суточная норма отжиманий</h2><p class="muted">Общая для всех участников. Изменение действует сразу, включая сегодняшний день.</p><label for="daily-norm-value" class="muted">Количество отжиманий в сутки</label><input id="daily-norm-value" type="number" min="0" max="10000" step="1" value="'+Number(data.daily_norm??20)+'" style="display:block;width:100%;padding:14px;margin:12px 0;border-radius:14px;background:var(--surface-2);color:inherit;border:1px solid var(--stroke);font-size:22px"><button id="save-daily-norm" class="history-button" onclick="saveDailyNorm()">Сохранить норму</button><p class="muted">После изменения бот уведомит общий чат. Команда /debt показывает, кому осталось выполнить норму.</p></div><div class="card" style="padding:22px;margin-top:14px"><h2>↪️ Пересланные кружки</h2><label style="display:flex;align-items:center;gap:12px;margin:14px 0;font-weight:650"><input type="checkbox" style="width:22px;height:22px;accent-color:#ff8b35" onchange="saveForwardedVideos(this)" '+(data.allow_forwarded_videos?'checked':'')+'>Разрешить пересылать видео</label><p class="muted">Отжимания получит автор оригинального кружка, если Telegram показывает его аккаунт и он зарегистрирован в чате. Если автор скрыт или не найден — бот сообщит об ошибке. Повторные видео не засчитываются. По умолчанию выключено.</p></div><div class="card" style="padding:22px;margin-top:14px"><h2>📨 Отправка сводок</h2><p class="muted">Ручной запуск отправляет в общий чат те же сообщения, что и планировщик. В 00:00 проверяются результаты за вчера.</p><button id="summary-evening" class="history-button" onclick="sendScheduledSummary(&quot;evening&quot;)" style="display:block;width:100%;margin:12px 0">🌙 Отправить сводку 21:00</button><button id="summary-midnight" class="history-button" onclick="sendScheduledSummary(&quot;midnight&quot;)" style="display:block;width:100%;margin:12px 0">🏁 Отправить сводку 00:00</button></div>'}
-if(tab===4&&data.is_admin){html+='<div class="card"><h2>👨‍⚕️ Назначить врачей</h2><p class="muted">Выберите одного или нескольких участников</p>'+data.members.map(m=>'<label style="display:block;padding:9px"><input class="doctor-check" type="checkbox" value="'+m.id+'" '+(sickData?.doctors?.includes(m.id)?'checked':'')+'> '+esc(m.name)+'</label>').join('')+'<button class="history-button" onclick="saveDoctors()">Сохранить врачей</button></div>'}
-if(tab===4&&data.is_admin)html+=collectorsPanel();
+if(tab===4&&data.is_admin)html+=rolePanel('doctor')+rolePanel('collector');
 if(viewedPerson!==null){const person=data.members.find(m=>m.id===viewedPerson);const viewedBase=base('today',viewedPerson),viewedExtra=extra('today',viewedPerson);html+='<div class="overlay" onclick="if(event.target===this)closePerson()"><div class="dialog"><div class="history-actions"><h2>'+esc(person?.name||'Участник')+'</h2><button class="history-button" onclick="closePerson()">✕</button></div><p class="muted">Подходы за '+historyDateLabel(data.selected_date||data.date)+'</p><h2>'+viewedBase+(viewedExtra?' (+'+viewedExtra+')':'')+' = '+(viewedBase+viewedExtra)+' отж.</h2>'+attemptRows(data.viewed_attempts||[],viewedPerson===data.user.id)+'</div></div>'}
 $('#app').innerHTML=html;document.querySelectorAll('#app .podium').forEach(p=>{let n=p.nextElementSibling;while(n&&n.matches('.bar,.progress,.ranking-progress,.ranking-track,.scroll-indicator,.scrollbar')){const next=n.nextElementSibling;n.remove();n=next}});$('#nav').innerHTML=names.map((n,i)=>'<button class="'+(tab===i?'active':'')+'" onclick="switchTab('+i+')"><b>'+icons[i]+'</b>'+n+'</button>').filter((_,i)=>i<3||(i===3&&canCollect())||data.is_admin).join('')}
 fetch('/api/miniapp',{headers:{Authorization:'tma '+(tg?.initData||'')}}).then(async r=>{if(!r.ok)throw Error((await r.json()).detail||'Ошибка');return r.json()}).then(d=>{data=d;draw();loadSickLeaves()}).catch(e=>{$('#app').innerHTML='<h1>Отжуматор 💪</h1><div class="card error">'+esc(e.message)+'<p class="muted">Открой приложение через бота Отжуматор в Telegram.</p></div>'});

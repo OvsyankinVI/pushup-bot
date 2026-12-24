@@ -13,7 +13,7 @@ async function run(role){
     }))};
     const app={},nav={},calls=[],store=new Map();
     const context=vm.createContext({
-        crypto:require('node:crypto').webcrypto,confirm:()=>true,window:{scrollTo(){}},
+        crypto:require('node:crypto').webcrypto,confirm:()=>true,alert(){},window:{scrollTo(){}},
         localStorage:{getItem(){},setItem(){}},
         sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
         document:{body:{classList:{remove(){},contains(){return false}}},querySelector:s=>s==='#nav'?nav:app,querySelectorAll:()=>[]},
@@ -32,6 +32,7 @@ async function run(role){
     assert.match(app.innerHTML,/Больняки/);
     if(role==='user')return;
     evaluate('switchTab(3)');await tick();
+    assert.doesNotMatch(app.innerHTML,/Обновить/);
     assert.equal(app.innerHTML.match(/<section/g).length,2);
     assert.equal(app.innerHTML.match(/>Прощён/g).length,role==='admin'?3:2);
     assert.match(app.innerHTML,/&lt;Пётр&gt;/);
@@ -42,11 +43,22 @@ async function run(role){
     }
     if(role==='admin'){
         evaluate('switchTab(4)');await tick();
-        assert.match(app.innerHTML,/Коллекторы/);
-        for(const on of [true,false]){
-            evaluate('setCollector(2,'+on+')');await tick();
-            assert.deepEqual(calls.at(-1),{user_id:2,appoint:on});
-        }
+        assert.match(app.innerHTML,/Назначить коллекторов/);
+        assert.match(app.innerHTML,/Сохранить коллекторов/);
+        assert.match(app.innerHTML,/collector-check[^>]+value="2"[^>]+ checked/);
+        const before=calls.length;
+        evaluate("toggleRole('doctor',1,true);toggleRole('collector',1,true);toggleRole('collector',2,false);draw()");
+        assert.equal(calls.length,before);
+        await evaluate("saveRoles('collector')");
+        assert.deepEqual(calls.slice(before),[{user_id:2,appoint:false},{user_id:1,appoint:true}]);
+        assert.match(app.innerHTML,/doctor-check[^>]+value="1"[^>]+ checked/);
+        evaluate("toggleRole('collector',1,true)");
+        await evaluate("saveRoles('doctor')");
+        assert.deepEqual(calls.at(-1),{doctor_ids:[1]});
+        assert.match(app.innerHTML,/collector-check[^>]+value="1"[^>]+ checked/);
+        await evaluate("saveRoles('collector')");
+        assert.deepEqual(calls.at(-1),{user_id:1,appoint:true});
+        assert.equal(calls.length,before+4);
     }
 }
 Promise.all(['admin','collector','user'].map(run)).then(()=>console.log('3 roles OK'));
