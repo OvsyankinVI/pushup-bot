@@ -144,9 +144,9 @@ async def send_summary(request, secret, kind):
             return {'status': 'ok', 'report_date': day.isoformat()}
         manual = await asyncio.to_thread(request.app.state.db.manual_totals, settings.telegram_chat_id, day)
         text = format_summary(members, reported, day, kind, totals, manual,
-                              daily_norm=norm, sick_leaves=sick, debts=debts)
+                              daily_norm=norm, sick_leaves=sick, debts=debts, scheduled=True)
         for part in message_parts(text):
-            await request.app.state.telegram.bot.send_message(chat_id=settings.telegram_chat_id, text=part)
+            await request.app.state.telegram.bot.send_message(chat_id=settings.telegram_chat_id, text=part, parse_mode='HTML')
     except Exception as exc:
         log_exception(logger, 'Summary failed', exc, settings)
         label = 'вечерней сводки (21:00)' if kind == 'evening' else 'ночной сводки (00:00)'

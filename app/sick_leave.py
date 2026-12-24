@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from fastapi import APIRouter, Header, HTTPException, Request
 
 from app.miniapp import authenticate
+from app.mentions import display
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -56,6 +57,9 @@ def _event_text(db, event):
     actor = db.member(event['chat_id'], event['actor_id'])
     name = (patient or {}).get('display_name') or str(state['patient_id'])
     doctor = (actor or {}).get('display_name') or str(event['actor_id'])
+    name = display(name, state['patient_id'])
+    doctor = display(doctor)
+
     def period(item):
         return f"{item['starts_on']} — {item['ends_on']}"
     kind = event['event_type']
@@ -111,7 +115,7 @@ async def _deliver_sick_leave_events_locked(request, chat_id: int, event_ids=Non
                 continue
         text = await asyncio.to_thread(_event_text, db, event)
         try:
-            await request.app.state.telegram.bot.send_message(chat_id=chat_id, text=text)
+            await request.app.state.telegram.bot.send_message(chat_id=chat_id, text=text, parse_mode='HTML')
         except Exception:
             log.exception('Sick leave outbox delivery failed: event=%s', event['id'])
             await asyncio.to_thread(lambda: db.client.table('sick_leave_events')

@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+from app.mentions import display
 
 MOSCOW = ZoneInfo('Europe/Moscow')
 MONTHS = ('января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
@@ -71,14 +72,15 @@ def promotion_message(before: int | None, after: int | None) -> str | None:
     return messages[after]
 
 
-def report_footer(members, sick, debts):
+def report_footer(members, sick, debts, *, html=False, notify_day=None):
     lines = []
     for m in members:
         leave = sick.get(m['telegram_user_id'])
         if leave:
             if not lines:
                 lines.extend(['', '🏥 На больничном'])
-            lines.append(f"• {m['display_name']} — {leave['starts_on']}–{leave['ends_on']}")
+            patient = display(m['display_name']) if html else m['display_name']
+            lines.append(f"• {patient} — {leave['starts_on']}–{leave['ends_on']}")
     if debts is None:
         lines.extend(['', '⚠️ Список долгов временно недоступен.'])
     elif debts:
@@ -87,7 +89,10 @@ def report_footer(members, sick, debts):
             name, days = grouped.setdefault(debt['telegram_user_id'], (debt['members']['display_name'], []))
             days.append(date.fromisoformat(debt['report_date']).strftime('%d.%m.%y'))
         lines.extend(['', '💸 Должники · неоплаченные штрафы'])
-        for name, days in grouped.values():
+        notify = {d['telegram_user_id'] for d in debts if d['report_date'] == notify_day}
+        for uid, (name, days) in grouped.items():
+            if html:
+                name = display(name, uid if uid in notify else None)
             dates = ', '.join(days[:5])
             if len(days) > 5:
                 dates += f' и ещё {len(days)-5}'
@@ -114,7 +119,7 @@ def skip_midnight(kind, members, totals, norm, sick, debts):
 
 def format_summary(members: list[dict], reported: set[int], report_date: date,
                    kind: str = 'today', pushup_totals: dict[int, int] | None = None,
-                   manual_totals: dict[int, int] | None = None, daily_norm: int | None = None, sick_leaves: dict[int, dict] | None = None, debts=()) -> str:
+                   manual_totals: dict[int, int] | None = None, daily_norm: int | None = None, sick_leaves: dict[int, dict] | None = None, debts=(), *, scheduled=False) -> str:
     titles = {
         'today': '🏋️ Сегодня',
         'evening': '🏋️ Промежуточная сводка',
@@ -134,7 +139,11 @@ def format_summary(members: list[dict], reported: set[int], report_date: date,
         icon = MEDALS[place - 1] if place is not None and place <= 3 else ('✅' if score else '❌')
         manual = manual_totals.get(member['telegram_user_id'], 0)
         suffix = f' — {score-manual} (+{manual}) отж.' if manual else (f' — {score} отж.' if score else '')
-        lines.append(f"{icon} {member['display_name']}{suffix}")
+        name = member['display_name']
+        if scheduled:
+            notify = kind == 'evening' and daily_norm is not None and score < daily_norm
+            name = display(name, member['telegram_user_id'] if notify else None)
+        lines.append(f"{icon} {name}{suffix}")
     completed = sum(score > 0 for m, score, _ in ranking if m['telegram_user_id'] not in sick_leaves)
     total = sum(score for _, score, _ in ranking)
     manual_sum = sum(manual_totals.get(m['telegram_user_id'], 0) for m in members)
@@ -151,7 +160,8 @@ def format_summary(members: list[dict], reported: set[int], report_date: date,
     if kind != 'today' and incomplete:
         lines.extend(['', '👀 Кажется, кто-то филонит.' if kind == 'evening'
                       else '📋 По текущим результатам не все выполнили норму.'])
-    lines.extend(report_footer(members, sick_leaves, debts))
+    notify_day = report_date.isoformat() if scheduled and kind == 'midnight' else None
+    lines.extend(report_footer(members, sick_leaves, debts, html=scheduled, notify_day=notify_day))
     return '\n'.join(lines)
 
 
@@ -220,7 +230,7 @@ def rival_challenge(members: list[dict], totals: dict[int, int], user_id: int) -
 
 
 def overtaken_message(before: dict[int, int], after: dict[int, int],
-                      members: list[dict], user_id: int) -> str | None:
+                      members: list[dict], user_id: int, *, mention=False) -> str | None:
     """Only notify the previous sole leader if a new leader strictly surpasses them."""
     old_leaders = [uid for uid, score in before.items() if score > 0 and score == max(before.values())]
     new_score = after.get(user_id, 0)
@@ -232,7 +242,8 @@ def overtaken_message(before: dict[int, int], after: dict[int, int],
     names = {m['telegram_user_id']: m['display_name'] for m in members}
     if former_id not in names or user_id not in names:
         return None
-    return (f"👀 {names[former_id]}, тебя обогнали! "
+    name = display(names[former_id], former_id) if mention else names[former_id]
+    return (f"👀 {name}, тебя обогнали! "
             f"Ещё {new_score - after.get(former_id, 0) + 1} отж. — и вернёшь первое место!")
 
 

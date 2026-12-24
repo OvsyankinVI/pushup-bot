@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, timezone, timedelta, date
 
 from fastapi import HTTPException
+from app.mentions import display
 
 log = logging.getLogger(__name__)
 
@@ -65,12 +66,12 @@ async def summary_debts(db, chat):
 
 
 def event_text(event, debt, actor):
-    name = debt['members']['display_name']
+    name = display(debt['members']['display_name'], debt['telegram_user_id'])
     day = date.fromisoformat(debt['report_date']).strftime('%d.%m.%Y')
     if event['event_type'] == 'paid':
         return (f'💰 {name}, взнос за {day} в общей кассе!\n'
                 '😇 Штраф оплачен, грехи отпущены. Снова в строю! 💪')
-    return (f'🕵️ Коллектор {actor} на связи!\n'
+    return (f'🕵️ Коллектор {display(actor)} на связи!\n'
             f'{name}, за {day} в зачёте {debt["actual_count"]} из {debt["daily_norm"]} отжиманий. '
             'Общая касса скучает по твоим деньгам. Пора закрыть долг! 💸')
 
@@ -90,7 +91,7 @@ def claim(db, chat, event):
     if not rows:
         return None
     debt = (db.client.table('pushup_debts')
-            .select('report_date,status,actual_count,daily_norm,members(display_name)')
+            .select('telegram_user_id,report_date,status,actual_count,daily_norm,members(display_name)')
             .eq('chat_id', chat).eq('id', event['debt_id']).execute().data[0])
     actor = ''
     if event['event_type'] == 'reminded':
@@ -123,7 +124,7 @@ async def deliver_events(db, chat, bot):
                 continue
             attempt, details, text = job
             if text:
-                message = await bot.send_message(chat_id=chat, text=text)
+                message = await bot.send_message(chat_id=chat, text=text, parse_mode='HTML')
                 details['message_id'] = message.message_id
             else:
                 details['skipped'] = 'already_closed'

@@ -178,12 +178,12 @@ async def process_attempt(application, settings, db, attempt):
                 notices.append(
                     f"🏆 Новый личный рекорд за подход: {count} отж.!"
                     + (f" Предыдущий — {best_before}." if best_before else " Первый рекорд!"))
-            takeover = overtaken_message(totals_before, totals_after, members_after, user_id)
+            takeover = overtaken_message(totals_before, totals_after, members_after, user_id, mention=True)
             if takeover:
-                notices.append(takeover)
+                notices.insert(0, takeover)
             target = rival_challenge(members_after, totals_after, user_id)
             if target:
-                notices.append(target)
+                notices.append(escape(target))
         replies_enabled = await asyncio.to_thread(db.result_replies_enabled, chat_id)
         if settings.pushup_results_enabled and replies_enabled:
             total = await asyncio.to_thread(
@@ -204,7 +204,7 @@ async def process_attempt(application, settings, db, attempt):
             if notices:
                 text += '\n\n' + '\n'.join(notices[:2])
             await application.bot.send_message(
-                chat_id=chat_id, text=text, reply_to_message_id=message_id)
+                chat_id=chat_id, text=text, reply_to_message_id=message_id, parse_mode='HTML')
 
         logger.info('Push-up worker completed attempt_id=%s status=%s count=%s gated_count=%s total_seconds=%.2f',
                     attempt_id,status,count,world.get('gated_pushup_count',0),time.monotonic()-started_at)
