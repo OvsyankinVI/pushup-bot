@@ -172,8 +172,15 @@ body{color-scheme:dark!important}
 .legend-card .legend-person .avatar{flex-shrink:0}
 .legend-card .legend-person span{overflow-wrap:anywhere}
 .legend-card .legend-count{font-size:12px;color:#f1c99d;margin-top:6px}
+.nav{gap:2px;padding-inline:5px}.nav button{flex:1 1 0;padding-inline:1px;font-size:clamp(10px,2.8vw,11px)}
+.debt-card{padding:16px;overflow-wrap:anywhere}.debt-line,.debt-actions{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.debt-card .debt-line{padding:6px 0}.debt-count{color:var(--accent);white-space:nowrap;font-weight:800}
+.debt-day{margin-top:12px;border-top:1px solid var(--stroke);padding-top:10px;font-size:14px}
+.debt-actions{margin-top:6px;flex-wrap:wrap}.debt-btn{min-height:44px;padding:8px 10px;background:var(--surface-2);border:1px solid var(--stroke);border-radius:14px;color:inherit;font:600 13px system-ui}
+.debt-actions button{flex:1 0 auto;padding-inline:6px}.debt-btn.paid{background:#ff983d;color:#211307}.debt-btn.mistake{color:var(--sub)}
+.debt-btn:disabled{opacity:.5}.debt-btn:active{transform:scale(.97)}
 </style><main id="app"><h1>Отжуматор 💪</h1><div class="card">Загружаем результаты…</div></main><nav class="nav" id="nav"></nav><script>
-const tg=window.Telegram?.WebApp;document.body.classList.remove('light');localStorage.setItem('pushup-theme','dark');tg?.ready();tg?.expand();let data=null,tab=0,period='today',historyOpen=false,historyLoading=false,historyError='',viewedPerson=null,editorId=null,editValue=0;const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const names=['Рейтинг','Профиль','Больняки','Настройки'],icons=['🏆','👤','🏥','⚙️'];let sickData=null,sickError='',sickEditor=null;function base(k,id){return +(data[k]?.[id]||0)}function extra(k,id){return +(data[k+'_manual']?.[id]||0)}function score(k,id){return base(k,id)+extra(k,id)}function scoreText(k,id){if(k==='today'&&data?.sick_today?.[id])return '🏥';const n=base(k,id),m=extra(k,id);return n+(m?' <span class="score-extra">(+'+m+')</span>':'')}function rank(which){return [...data.members].sort((a,b)=>score(which,b.id)-score(which,a.id)||a.name.localeCompare(b.name,'ru'))}function placeRank(r,i,which){if(i<0)return 0;const val=score(which,r[i].id);return 1+new Set(r.slice(0,i).map(m=>score(which,m.id)).filter(v=>v>val)).size}function line(m,i,which){const place=placeRank(rank(which),i,which);return '<div class="row clickable" onclick="showPerson('+m.id+')"><span>'+(place<=3?['🥇','🥈','🥉'][place-1]:place)+ ' <span class="avatar">👤</span> '+esc(m.name)+'</span><strong>'+scoreText(which,m.id)+'</strong></div>'}function stat(n,label,emoji){return '<div class="card">'+emoji+'<strong>'+n+'</strong><small class="muted">'+label+'</small></div>'}function historyDateLabel(d){if(d===data.date)return 'СЕГОДНЯ';const [y,m,day]=d.split('-');return day+'.'+m+'.'+y}
+const tg=window.Telegram?.WebApp;document.body.classList.remove('light');localStorage.setItem('pushup-theme','dark');tg?.ready();tg?.expand();let data=null,tab=0,period='today',historyOpen=false,historyLoading=false,historyError='',viewedPerson=null,editorId=null,editValue=0;const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const names=['Рейтинг','Профиль','Больняки','Должники','Настройки'],icons=['🏆','👤','🏥','💸','⚙️'];let sickData=null,sickError='',sickEditor=null;function base(k,id){return +(data[k]?.[id]||0)}function extra(k,id){return +(data[k+'_manual']?.[id]||0)}function score(k,id){return base(k,id)+extra(k,id)}function scoreText(k,id){if(k==='today'&&data?.sick_today?.[id])return '🏥';const n=base(k,id),m=extra(k,id);return n+(m?' <span class="score-extra">(+'+m+')</span>':'')}function rank(which){return [...data.members].sort((a,b)=>score(which,b.id)-score(which,a.id)||a.name.localeCompare(b.name,'ru'))}function placeRank(r,i,which){if(i<0)return 0;const val=score(which,r[i].id);return 1+new Set(r.slice(0,i).map(m=>score(which,m.id)).filter(v=>v>val)).size}function line(m,i,which){const place=placeRank(rank(which),i,which);return '<div class="row clickable" onclick="showPerson('+m.id+')"><span>'+(place<=3?['🥇','🥈','🥉'][place-1]:place)+ ' <span class="avatar">👤</span> '+esc(m.name)+'</span><strong>'+scoreText(which,m.id)+'</strong></div>'}function stat(n,label,emoji){return '<div class="card">'+emoji+'<strong>'+n+'</strong><small class="muted">'+label+'</small></div>'}function historyDateLabel(d){if(d===data.date)return 'СЕГОДНЯ';const [y,m,day]=d.split('-');return day+'.'+m+'.'+y}
 function openHistoryDate(){const el=$('#history-date');if(el){try{el.showPicker()}catch(e){el.focus();el.click()}}}
 async function chooseRankingPeriod(value){if(value==='today'&&data.selected_date!==data.date){await selectHistoryDate(data.date);if(historyError)return}period=value;draw()}
 async function selectHistoryDate(value,fromRanking=false){viewedPerson=null;if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value>data.date)return;historyLoading=true;historyError='';draw();try{const r=await fetch('/api/miniapp?selected_date='+encodeURIComponent(value),{headers:{Authorization:'tma '+(tg?.initData||'')}});if(!r.ok)throw Error((await r.json()).detail||'Ошибка загрузки');data=await r.json();if(fromRanking)period='date'}catch(e){historyError=e.message}finally{historyLoading=false;draw()}}
@@ -207,6 +214,110 @@ async function saveSickLeave(){const x=sickEditor;const body={patient_id:Number(
 async function deleteSickLeave(id){if(!confirm('Аннулировать больничный?'))return;try{await sickRequest('DELETE','/'+id);await loadSickLeaves()}catch(e){alert(e.message)}}
 async function saveDoctors(){const ids=[...document.querySelectorAll('.doctor-check:checked')].map(x=>Number(x.value));try{await sickRequest('PUT','/doctors',{doctor_ids:ids});await loadSickLeaves();alert('Врачи обновлены')}catch(e){alert(e.message)}}
 
+let ledger=null, debtBusy=false, debtError='', debtNote='', debtVersion=0;
+const canCollect=()=>data.is_admin||data.is_collector;
+function switchTab(index){
+    tab=index; viewedPerson=null; debtNote='';
+    if(index===3||index===4) refreshDebts();
+    if(index===2||index===4) loadSickLeaves();
+    draw(); window.scrollTo(0,0);
+}
+async function debtRequest(path='',body){
+    const res=await fetch('/api/debts'+path,{
+        method:body?'POST':'GET',cache:'no-store',
+        headers:{Authorization:'tma '+(tg?.initData||''),'Content-Type':'application/json'},
+        ...(body?{body:JSON.stringify(body)}:{})
+    });
+    const result=await res.json();
+    if(!res.ok){
+        if(res.status===403&&!data.is_admin&&path===''){
+            data.is_collector=false; ledger=null; if(tab===3)tab=0;
+        }
+        const err=new Error(typeof result.detail==='string'?result.detail:'Не удалось выполнить запрос');
+        err.status=res.status; throw err;
+    }
+    return result;
+}
+async function refreshDebts(){
+    const version=++debtVersion;
+    ledger=null; debtError=''; draw();
+    try{
+        const result=await debtRequest();
+        if(version===debtVersion)ledger=result;
+    }catch(e){if(version===debtVersion)debtError=e.message}
+    if(tab===3||tab===4)draw();
+}
+async function changeDebt(path,body,question,note){
+    if(debtBusy||!confirm(question))return;
+    debtBusy=true; debtNote=''; debtError=''; draw();
+    const key='collector:'+data.user.id+':'+path+':'+(body.action||'');
+    try{
+        if(body.action){
+            body.request_id=sessionStorage.getItem(key)||crypto.randomUUID();
+            sessionStorage.setItem(key,body.request_id);
+        }
+        await debtRequest(path,body);
+        sessionStorage.removeItem(key); debtNote=note;
+    }catch(e){
+        if(e.status&&e.status<500)sessionStorage.removeItem(key);
+        debtNote=e.message+' · Проверь список перед повтором.';
+    }finally{
+        debtBusy=false; await refreshDebts();
+    }
+}
+function resolveDebt(id,action){
+    const d=ledger?.debts.find(x=>x.id===id);
+    if(!d)return;
+    const label=d.members.display_name+' · '+historyDateLabel(d.report_date);
+    const copy={
+        paid:['Подтвердить оплату штрафа и сообщить в чат?','Оплата подтверждена. Сообщение в очереди.'],
+        reminded:['Отправить напоминание в общий чат?','Напоминание в очереди.'],
+        mistake:['Снять ошибочный долг без сообщения об оплате?','Ошибочный долг снят.']
+    }[action];
+    changeDebt('/'+id+'/actions',{action},label+'\n'+copy[0],copy[1]);
+}
+function setCollector(id,appoint){
+    const name=data.members.find(m=>m.id===id).name;
+    changeDebt('/collectors',{user_id:id,appoint},name+'\n'+(appoint?'Назначить коллектором?':'Отозвать права коллектора?'),
+        appoint?'Коллектор назначен.':'Права отозваны.');
+}
+function debtStatus(){
+    return (debtNote?'<p role="status" class="card">'+esc(debtNote)+'</p>':'')+
+        (debtError?'<div class="card error">'+esc(debtError)+' <button class="debt-btn" onclick="refreshDebts()">Повторить</button></div>':
+        !ledger?'<div class="card">Загружаем…</div>':'');
+}
+function collectorsPanel(){
+    let h='<h2>Коллекторы</h2>'+debtStatus();
+    if(!ledger)return h;
+    return h+'<div class="card debt-card"><p class="muted">Могут напоминать о штрафах и закрывать чужие долги.</p>'+data.members.map(m=>{
+        const on=ledger.collectors.includes(m.id);
+        return '<div class="debt-line"><span>'+esc(m.name)+'</span><button class="debt-btn" '+(debtBusy?'disabled':'')+' onclick="setCollector('+m.id+','+!on+')">'+(on?'Отозвать':'Назначить')+'</button></div>';
+    }).join('')+'</div>';
+}
+function renderDebts(){
+    let h='<div class="topline"><h1>Должники</h1><button class="debt-btn" onclick="refreshDebts()" '+(debtBusy?'disabled':'')+'>Обновить</button></div>'+debtStatus();
+    if(!ledger)return h;
+    if(!ledger.active)return h+'<div class="card">Учёт долгов пока выключен.</div>';
+    if(!ledger.debts.length)return h+'<div class="card">🙌 Все штрафы закрыты</div>';
+    const people=new Map();
+    for(const d of ledger.debts){
+        if(!people.has(d.telegram_user_id))people.set(d.telegram_user_id,[]);
+        people.get(d.telegram_user_id).push(d);
+    }
+    h+='<p class="muted">Участников — '+people.size+' · Открытых штрафов — '+ledger.debts.length+'</p>';
+    for(const [uid,days] of people){
+        const own=uid===data.user.id&&!data.is_admin;
+        h+='<section class="card debt-card"><div class="debt-line"><strong>'+esc(days[0].members.display_name)+'</strong><span class="debt-count">× '+days.length+'</span></div>';
+        if(own)h+='<p class="muted">Твой долг может закрыть администратор или другой коллектор.</p>';
+        for(const d of days){
+            const button=(action,label)=>'<button class="debt-btn '+action+'" '+(debtBusy?'disabled':'')+' onclick="resolveDebt('+d.id+',\''+action+'\')">'+label+'</button>';
+            h+='<div class="debt-day"><div class="debt-line"><time>'+esc(historyDateLabel(d.report_date))+'</time><span>'+d.actual_count+' из '+d.daily_norm+' отж.</span></div><div class="debt-actions">'+(own?'':button('paid','Прощён'))+button('reminded','Напомнить')+(own?'':button('mistake','Ошибка'))+'</div></div>';
+        }
+        h+='</section>';
+    }
+    return h;
+}
+
 function draw(){if(!data)return;const me=data.user.id,day=score('today',me),sorted=rank('today'),leader=score('today',sorted[0]?.id),pos=placeRank(sorted,sorted.findIndex(m=>m.id===me),'today'),stats=data.stats;let html='';const themeButton='';const dateTabs=()=>'<div class="tabs ranking-tabs">'+[['today','Сегодня'],['week','Неделя'],['month','Месяц']].map(([k,v])=>'<button class="'+(period===k?'selected':'')+'" onclick="chooseRankingPeriod(\''+k+'\')">'+v+'</button>').join('')+'<label class="ranking-date-tab '+(period==='date'?'selected':'')+'"><span>'+(period==='date'?(data.selected_date||data.date).slice(8,10)+'.'+(data.selected_date||data.date).slice(5,7):'📅 Дата')+'</span><input aria-label="Выбрать дату рейтинга" type="date" max="'+data.date+'" value="'+(data.selected_date||data.date)+'" onchange="selectHistoryDate(this.value,true)"></label></div>';
 if(tab===0){html='<div class="topline ranking-header"><h1>Отжуматор</h1><button type="button" class="character-switch" onclick="nextCharacter()" aria-label="Показать следующего персонажа" title="Сменить персонажа"><img class="athlete-accent" src="/miniapp/assets/character-'+String(characterIndex+1).padStart(2,'0')+'.webp?v=20261024a" alt="Персонаж Отжуматора"></button>'+themeButton+'</div>'+dateTabs();const rankingKey=period==='date'?'today':period;const r=rank(rankingKey);const prizePlaces=[1,2,3].map(place=>({place,people:r.filter((m,i)=>placeRank(r,i,rankingKey)===place)})).filter(g=>g.people.length);const ordered=prizePlaces.length===3?[prizePlaces[1],prizePlaces[0],prizePlaces[2]]:prizePlaces;if(data.legend){const legendMember=data.members.find(m=>m.id===data.legend.user_id);if(legendMember){html+='<div class="legend-card clickable" onclick="showPerson('+legendMember.id+')"><div class="legend-emblem">💪</div><div class="legend-body"><div class="legend-title">Легенда 💪</div><div class="legend-person">'+avatar(legendMember.id)+'<span>'+esc(legendMember.name)+'</span></div><div class="legend-count">'+data.legend.pushup_count+' отж. за один кружок · норма '+data.daily_norm+'</div></div></div>'}}html+='<div class="podium podium-grouped">'+ordered.map(g=>{const medal=['','gold','silver','bronze'][g.place];return '<div class="podium-place clickable '+(g.place===1?'winner':g.place===2?'silver':'bronze')+'" onclick="showPerson('+g.people[0].id+')"><img class="medal '+medal+'" src="/miniapp/assets/medal-'+medal+'.webp?v=20261020b" alt="Место '+g.place+'"><div class="podium-people">'+g.people.map(m=>'<div class="podium-person" onclick="event.stopPropagation();showPerson('+m.id+')">'+avatar(m.id)+'<p>'+esc(m.name)+'</p></div>').join('')+'</div><strong>'+scoreText(rankingKey,g.people[0].id)+'</strong></div>'}).join('')+'</div><div class="card list">'+r.filter((m,i)=>placeRank(r,i,rankingKey)>3).map(m=>line(m,r.findIndex(x=>x.id===m.id),rankingKey)).join('')+'</div>'+rankingDonut(r,rankingKey);if(r.length<=3)html+='<div class="card list">'+r.map((m,i)=>line(m,i,rankingKey)).join('')+'</div>'}
 if(tab===1){html='<div class="topline"><h1>Профиль</h1>'+themeButton+'</div><div class="card identity-card"><div class="profile-identity"><label class="avatar-edit" aria-label="Изменить фотографию профиля" title="Изменить фотографию профиля">'+avatar(me)+'<span class="avatar-pencil" aria-hidden="true">✎</span><input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Выбрать новую фотографию" onchange="uploadMyPhoto(this)"></label><div><h2>'+esc(data.user.name)+'</h2><small>'+esc(data.user.username?'@'+data.user.username:'Участник соревнования')+'</small></div><label class="profile-date-picker"><span>📅 Дата</span><input id="history-date" type="date" aria-label="Выбрать дату профиля" max="'+data.date+'" value="'+(data.selected_date||data.date)+'" onchange="selectHistoryDate(this.value)"></label></div></div>';
@@ -214,9 +325,11 @@ html+='<div class="statgrid" style="margin-top:18px">'+stat(scoreText('today',me
 html+='<section class="profile-section"><div class="profile-section-title"><span>Детали подходов</span></div><div class="card details-card">'+(historyError?'<div class="history-error">'+esc(historyError)+'</div>':'')+(historyLoading?'<p class="muted">Загружаем…</p>':(data.attempts||[]).length?'<div class="history-list">'+attemptRows(data.attempts||[],true)+'</div>':'<div class="history-empty">За выбранную дату подходов пока нет</div>')+'</div></section>';}
 
 if(tab===2){html=renderSickLeaves()}
-if(tab===3&&data.is_admin){html='<div class="topline"><h1>Настройки</h1></div><div class="card" style="padding:22px"><h2>🎯 Суточная норма отжиманий</h2><p class="muted">Общая для всех участников. Изменение действует сразу, включая сегодняшний день.</p><label for="daily-norm-value" class="muted">Количество отжиманий в сутки</label><input id="daily-norm-value" type="number" min="0" max="10000" step="1" value="'+Number(data.daily_norm??20)+'" style="display:block;width:100%;padding:14px;margin:12px 0;border-radius:14px;background:var(--surface-2);color:inherit;border:1px solid var(--stroke);font-size:22px"><button id="save-daily-norm" class="history-button" onclick="saveDailyNorm()">Сохранить норму</button><p class="muted">После изменения бот уведомит общий чат. Команда /debt показывает, кому осталось выполнить норму.</p></div><div class="card" style="padding:22px;margin-top:14px"><h2>↪️ Пересланные кружки</h2><label style="display:flex;align-items:center;gap:12px;margin:14px 0;font-weight:650"><input type="checkbox" style="width:22px;height:22px;accent-color:#ff8b35" onchange="saveForwardedVideos(this)" '+(data.allow_forwarded_videos?'checked':'')+'>Разрешить пересылать видео</label><p class="muted">Отжимания получит автор оригинального кружка, если Telegram показывает его аккаунт и он зарегистрирован в чате. Если автор скрыт или не найден — бот сообщит об ошибке. Повторные видео не засчитываются. По умолчанию выключено.</p></div><div class="card" style="padding:22px;margin-top:14px"><h2>📨 Отправка сводок</h2><p class="muted">Ручной запуск отправляет в общий чат те же сообщения, что и планировщик. В 00:00 проверяются результаты за вчера.</p><button id="summary-evening" class="history-button" onclick="sendScheduledSummary(&quot;evening&quot;)" style="display:block;width:100%;margin:12px 0">🌙 Отправить сводку 21:00</button><button id="summary-midnight" class="history-button" onclick="sendScheduledSummary(&quot;midnight&quot;)" style="display:block;width:100%;margin:12px 0">🏁 Отправить сводку 00:00</button></div>'}
-if(tab===3&&data.is_admin){html+='<div class="card"><h2>👨‍⚕️ Назначить врачей</h2><p class="muted">Выберите одного или нескольких участников</p>'+data.members.map(m=>'<label style="display:block;padding:9px"><input class="doctor-check" type="checkbox" value="'+m.id+'" '+(sickData?.doctors?.includes(m.id)?'checked':'')+'> '+esc(m.name)+'</label>').join('')+'<button class="history-button" onclick="saveDoctors()">Сохранить врачей</button></div>'}
+if(tab===3&&canCollect()){html=renderDebts()}
+if(tab===4&&data.is_admin){html='<div class="topline"><h1>Настройки</h1></div><div class="card" style="padding:22px"><h2>🎯 Суточная норма отжиманий</h2><p class="muted">Общая для всех участников. Изменение действует сразу, включая сегодняшний день.</p><label for="daily-norm-value" class="muted">Количество отжиманий в сутки</label><input id="daily-norm-value" type="number" min="0" max="10000" step="1" value="'+Number(data.daily_norm??20)+'" style="display:block;width:100%;padding:14px;margin:12px 0;border-radius:14px;background:var(--surface-2);color:inherit;border:1px solid var(--stroke);font-size:22px"><button id="save-daily-norm" class="history-button" onclick="saveDailyNorm()">Сохранить норму</button><p class="muted">После изменения бот уведомит общий чат. Команда /debt показывает, кому осталось выполнить норму.</p></div><div class="card" style="padding:22px;margin-top:14px"><h2>↪️ Пересланные кружки</h2><label style="display:flex;align-items:center;gap:12px;margin:14px 0;font-weight:650"><input type="checkbox" style="width:22px;height:22px;accent-color:#ff8b35" onchange="saveForwardedVideos(this)" '+(data.allow_forwarded_videos?'checked':'')+'>Разрешить пересылать видео</label><p class="muted">Отжимания получит автор оригинального кружка, если Telegram показывает его аккаунт и он зарегистрирован в чате. Если автор скрыт или не найден — бот сообщит об ошибке. Повторные видео не засчитываются. По умолчанию выключено.</p></div><div class="card" style="padding:22px;margin-top:14px"><h2>📨 Отправка сводок</h2><p class="muted">Ручной запуск отправляет в общий чат те же сообщения, что и планировщик. В 00:00 проверяются результаты за вчера.</p><button id="summary-evening" class="history-button" onclick="sendScheduledSummary(&quot;evening&quot;)" style="display:block;width:100%;margin:12px 0">🌙 Отправить сводку 21:00</button><button id="summary-midnight" class="history-button" onclick="sendScheduledSummary(&quot;midnight&quot;)" style="display:block;width:100%;margin:12px 0">🏁 Отправить сводку 00:00</button></div>'}
+if(tab===4&&data.is_admin){html+='<div class="card"><h2>👨‍⚕️ Назначить врачей</h2><p class="muted">Выберите одного или нескольких участников</p>'+data.members.map(m=>'<label style="display:block;padding:9px"><input class="doctor-check" type="checkbox" value="'+m.id+'" '+(sickData?.doctors?.includes(m.id)?'checked':'')+'> '+esc(m.name)+'</label>').join('')+'<button class="history-button" onclick="saveDoctors()">Сохранить врачей</button></div>'}
+if(tab===4&&data.is_admin)html+=collectorsPanel();
 if(viewedPerson!==null){const person=data.members.find(m=>m.id===viewedPerson);const viewedBase=base('today',viewedPerson),viewedExtra=extra('today',viewedPerson);html+='<div class="overlay" onclick="if(event.target===this)closePerson()"><div class="dialog"><div class="history-actions"><h2>'+esc(person?.name||'Участник')+'</h2><button class="history-button" onclick="closePerson()">✕</button></div><p class="muted">Подходы за '+historyDateLabel(data.selected_date||data.date)+'</p><h2>'+viewedBase+(viewedExtra?' (+'+viewedExtra+')':'')+' = '+(viewedBase+viewedExtra)+' отж.</h2>'+attemptRows(data.viewed_attempts||[],viewedPerson===data.user.id)+'</div></div>'}
-$('#app').innerHTML=html;document.querySelectorAll('#app .podium').forEach(p=>{let n=p.nextElementSibling;while(n&&n.matches('.bar,.progress,.ranking-progress,.ranking-track,.scroll-indicator,.scrollbar')){const next=n.nextElementSibling;n.remove();n=next}});$('#nav').innerHTML=names.map((n,i)=>'<button class="'+(tab===i?'active':'')+'" onclick="tab='+i+';draw();if(i===2||i===3)loadSickLeaves()"><b>'+icons[i]+'</b>'+n+'</button>').filter((_,i)=>i<3||data.is_admin).join('')}
+$('#app').innerHTML=html;document.querySelectorAll('#app .podium').forEach(p=>{let n=p.nextElementSibling;while(n&&n.matches('.bar,.progress,.ranking-progress,.ranking-track,.scroll-indicator,.scrollbar')){const next=n.nextElementSibling;n.remove();n=next}});$('#nav').innerHTML=names.map((n,i)=>'<button class="'+(tab===i?'active':'')+'" onclick="switchTab('+i+')"><b>'+icons[i]+'</b>'+n+'</button>').filter((_,i)=>i<3||(i===3&&canCollect())||data.is_admin).join('')}
 fetch('/api/miniapp',{headers:{Authorization:'tma '+(tg?.initData||'')}}).then(async r=>{if(!r.ok)throw Error((await r.json()).detail||'Ошибка');return r.json()}).then(d=>{data=d;draw();loadSickLeaves()}).catch(e=>{$('#app').innerHTML='<h1>Отжуматор 💪</h1><div class="card error">'+esc(e.message)+'<p class="muted">Открой приложение через бота Отжуматор в Telegram.</p></div>'});
 </script></html>

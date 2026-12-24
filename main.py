@@ -11,9 +11,10 @@ from app.admin_alerts import send_admin_alert
 from app.analysis_worker import worker_loop
 from app.config import Settings
 from app.database import Database
-from app.debts import router as debt_router, catch_up, debt_loop
+from app.debts import router as debt_router
+from app.debt_service import debt_loop, summary_debts
 from app.safe_logging import log_exception
-from app.summaries import format_summary, midnight_report_date, today_moscow
+from app.summaries import format_summary, midnight_report_date, today_moscow, skip_midnight, message_parts
 from app.telegram_bot import build_application, update_failed
 from app.miniapp import router as miniapp_router
 from app.sick_leave import router as sick_leave_router, deliver_sick_leave_events
@@ -49,7 +50,7 @@ async def lifespan(app):
             worker_task = None
             if settings.pushup_analysis_enabled:
                 worker_task = asyncio.create_task(worker_loop(telegram, settings, db, analysis_lock))
-            debt_task = (asyncio.create_task(debt_loop(db, settings.telegram_chat_id))
+            debt_task = (asyncio.create_task(debt_loop(db, settings.telegram_chat_id, telegram.bot))
                          if settings.telegram_chat_id is not None and settings.pushup_analysis_enabled else None)
             try:
                 yield
@@ -132,21 +133,20 @@ async def send_summary(request, secret, kind):
     check_secret(secret, settings.cron_secret)
     if settings.telegram_chat_id is None:
         raise HTTPException(503, 'TELEGRAM_CHAT_ID is not configured')
-    if kind == 'midnight' and settings.pushup_analysis_enabled:
-        await catch_up(request.app.state.db, settings.telegram_chat_id)
     day = midnight_report_date() if kind == 'midnight' else today_moscow()
     try:
         members, reported, totals = await asyncio.to_thread(
             request.app.state.db.summary_data, settings.telegram_chat_id, day)
         norm = await asyncio.to_thread(request.app.state.db.daily_norm, settings.telegram_chat_id)
         sick = await asyncio.to_thread(request.app.state.db.sick_leaves_for_day, settings.telegram_chat_id, day)
-        if kind == 'midnight' and all(
-                member['telegram_user_id'] in sick or totals.get(member['telegram_user_id'], 0) >= norm for member in members):
+        debts = await summary_debts(request.app.state.db, settings.telegram_chat_id)
+        if skip_midnight(kind, members, totals, norm, sick, debts):
             return {'status': 'ok', 'report_date': day.isoformat()}
         manual = await asyncio.to_thread(request.app.state.db.manual_totals, settings.telegram_chat_id, day)
-        await request.app.state.telegram.bot.send_message(
-            chat_id=settings.telegram_chat_id,
-            text=format_summary(members, reported, day, kind, totals, manual, daily_norm=norm, sick_leaves=sick))
+        text = format_summary(members, reported, day, kind, totals, manual,
+                              daily_norm=norm, sick_leaves=sick, debts=debts)
+        for part in message_parts(text):
+            await request.app.state.telegram.bot.send_message(chat_id=settings.telegram_chat_id, text=part)
     except Exception as exc:
         log_exception(logger, 'Summary failed', exc, settings)
         label = 'вечерней сводки (21:00)' if kind == 'evening' else 'ночной сводки (00:00)'

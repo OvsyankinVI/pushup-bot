@@ -33,6 +33,7 @@ class Dates(unittest.TestCase):
 class Routes(unittest.TestCase):
     def setUp(self):
         app = FastAPI()
+        app.state.telegram = MagicMock()
         app.include_router(router)
         app.state.settings = SimpleNamespace(telegram_bot_token='test', telegram_chat_id=-42,
                                              admin_telegram_id=1)

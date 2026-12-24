@@ -11,7 +11,9 @@ from telegram.ext import Application, CommandHandler, MessageHandler, filters
 from app.pose_analysis import analyze_pose_visibility
 from app.pushup_classification import classify_pushup_attempt
 from app.safe_logging import log_exception
-from app.summaries import format_summary, format_daily_debt, today_moscow, video_report_date, weekly_summary
+from app.debt_service import summary_debts
+from app.summaries import (format_summary, format_daily_debt, today_moscow,
+                           video_report_date, weekly_summary, message_parts)
 from app.world_pose_analysis import analyze_world_landmarks
 
 logger=logging.getLogger(__name__);update_failed=ContextVar('update_failed',default=False)
@@ -41,7 +43,7 @@ def build_application(settings,db):
                 reply_markup=InlineKeyboardMarkup([[
                     InlineKeyboardButton(
                         '💪 Открыть Отжиматор',
-                        web_app=WebAppInfo(url='https://pushup-bot-kf5u.onrender.com/miniapp'))
+                        web_app=WebAppInfo(url='https://pushup-bot-prod-ovi.onrender.com/miniapp'))
                 ]]))
     async def app_command(update, context):
         if not await group_only(update):
@@ -68,17 +70,28 @@ def build_application(settings,db):
     async def members(update,context):
         if not await group_only(update):return
         rows=await asyncio.to_thread(db.members,update.effective_chat.id);text=('👥 Участники:\n\n'+'\n'.join(f"• {m['display_name']}" for m in rows)+f'\n\nВсего: {len(rows)}') if rows else 'Участников пока нет. Используйте /join.';await safe_reply(update.message, text)
-    async def today(update,context):
-        if not await group_only(update):return
-        day=today_moscow();rows,reported,totals=await asyncio.to_thread(db.summary_data,update.effective_chat.id,day);manual=await asyncio.to_thread(db.manual_totals,update.effective_chat.id,day);sick=await asyncio.to_thread(db.sick_leaves_for_day,update.effective_chat.id,day);await safe_reply(update.message, format_summary(rows,reported,day,pushup_totals=totals,manual_totals=manual,sick_leaves=sick))
-    async def debt(update, context):
-        if not await group_only(update):return
+    async def daily_report(update, quota):
+        if not await group_only(update):
+            return
         day = today_moscow()
-        chat_id = update.effective_chat.id
-        rows, _, totals = await asyncio.to_thread(db.summary_data, chat_id, day)
-        norm = await asyncio.to_thread(db.daily_norm, chat_id)
-        sick = await asyncio.to_thread(db.sick_leaves_for_day, chat_id, day)
-        await safe_reply(update.message, format_daily_debt(rows, totals, norm, sick))
+        chat = update.effective_chat.id
+        rows, reported, totals = await asyncio.to_thread(db.summary_data, chat, day)
+        norm = await asyncio.to_thread(db.daily_norm, chat)
+        sick = await asyncio.to_thread(db.sick_leaves_for_day, chat, day)
+        debts = await summary_debts(db, chat)
+        if quota:
+            text = format_daily_debt(rows, totals, norm, sick, debts)
+        else:
+            manual = await asyncio.to_thread(db.manual_totals, chat, day)
+            text = format_summary(rows, reported, day, 'today', totals, manual, norm, sick, debts)
+        for part in message_parts(text):
+            await safe_reply(update.message, part)
+
+    async def today(update, context):
+        await daily_report(update, False)
+
+    async def debt(update, context):
+        await daily_report(update, True)
 
     async def week(update,context):
         if not await group_only(update):return
