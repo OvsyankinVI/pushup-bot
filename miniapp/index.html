@@ -179,7 +179,102 @@ body{color-scheme:dark!important}
 .debt-actions{margin-top:6px;flex-wrap:wrap}.debt-btn{min-height:44px;padding:8px 10px;background:var(--surface-2);border:1px solid var(--stroke);border-radius:14px;color:inherit;font:600 13px system-ui}
 .debt-actions button{flex:1 0 auto;padding-inline:6px}.debt-btn.paid{background:#ff983d;color:#211307}.debt-btn.mistake{color:var(--sub)}
 .debt-btn:disabled{opacity:.5}.debt-btn:active{transform:scale(.97)}
-</style><main id="app"><h1>Отжуматор 💪</h1><div class="card">Загружаем результаты…</div></main><nav class="nav" id="nav"></nav><script>
+/* Seasonal decoration only. Keep the existing photos, character carousel and medals. */
+body.winter {
+  --drift:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 28' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop offset='.22' stop-color='white'/%3E%3Cstop offset='.65' stop-color='%23dbf0ff'/%3E%3Cstop offset='1' stop-color='%2395c7ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M1 22Q5 6 24 6Q41 -3 63 5C90 11 109 1 131 5S182 7 211 6S245 0 268 5Q291 9 311 5Q350 0 359 20Q360 26 355 24Q342 10 324 14Q314 15 311 21Q307 26 303 19Q298 13 282 15C230 19 201 10 166 15S110 13 88 15Q64 18 54 14Q43 12 38 19Q33 27 28 20Q18 11 6 24Q0 28 1 22Z'/%3E%3C/svg%3E");
+}
+.winter main{padding-top:46px}
+.winter #app>.card,.winter .legend-card{position:relative;overflow:visible}
+.winter #app>.card::before,.winter .legend-card::before,.winter .podium-place::before,.winter #nav::before{
+  content:'';position:absolute;inset:-9px -2px auto;height:20px;pointer-events:none;
+  background:var(--drift) center/100% 100% no-repeat;z-index:1
+}
+.winter .podium-place::before{height:25px;top:-11px}
+.winter .silver::before,.winter #nav::before{transform:scaleX(-1)}
+.winter .podium{padding-top:49px}
+.winter .podium+.card.list{margin-top:57px!important;padding-top:12px}
+.winter .podium-place::after{
+  position:absolute;z-index:2;pointer-events:none;top:-33px;left:50%;transform:translateX(-50%);
+  font-size:27px;line-height:1;text-shadow:0 2px 6px #17243955
+}
+.winter .podium-place.silver::after{content:'⛄';content:'⛄' / ''}
+.winter .podium-place.winner::after{content:'🎅';content:'🎅' / ''}
+.winter .podium-place.bronze::after{content:'🎄';content:'🎄' / ''}
+#winter-lights,#winter-snow,#winter-lights *,#winter-snow *{
+  pointer-events:none;user-select:none;-webkit-user-select:none
+}
+#winter-lights{position:absolute;top:0;left:50%;transform:translateX(-50%);width:min(100%,470px);height:44px;overflow:hidden}
+#winter-lights svg{width:100%;height:100%;display:block}
+#winter-lights i{position:absolute;width:7px;height:10px;border-radius:48%;transform:translateX(-50%);
+  background:radial-gradient(ellipse at 38% 30%,white,currentColor 54%);
+  box-shadow:0 0 6px currentColor,0 0 14px currentColor;animation:winter-light 2.8s ease-in-out infinite alternate}
+#winter-snow{position:fixed;inset:0;overflow:hidden;z-index:5;contain:strict}
+#winter-snow i{position:absolute;top:-24px;line-height:1;font-style:normal;color:#e1f4ff;
+  animation:winter-fall linear infinite}
+@keyframes winter-fall{
+  0%{transform:translate3d(0,0,0)}
+  45%{transform:translate3d(var(--sway),48vh,0) rotate(110deg)}
+  100%{transform:translate3d(0,calc(100vh + 50px),0) rotate(265deg)}
+}
+@keyframes winter-light{from{opacity:.55}to{opacity:1}}
+.winter-paused #winter-snow i,.winter-paused #winter-lights i{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){
+  #winter-snow{display:none}
+  #winter-lights i,#winter-snow i{animation:none}
+}
+</style><main id="app"><h1>Отжуматор 💪</h1><div class="card">Загружаем результаты…</div></main><nav class="nav" id="nav"></nav><script id="winter-theme">
+(() => {
+    const clock=new Intl.DateTimeFormat('en-GB',{
+        timeZone:'Europe/Moscow',month:'2-digit',day:'2-digit',
+        hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+    });
+    function decorate(){
+        const lights=document.createElement('div'),snow=document.createElement('div');
+        lights.id='winter-lights';
+        snow.id='winter-snow';
+        for(const layer of [lights,snow])layer.setAttribute('aria-hidden','true');
+        lights.innerHTML='<svg viewBox="0 0 420 44" preserveAspectRatio="none"><path d="M-30 -6q80 65 160 0q80 65 160 0q80 65 160 0" fill="none" stroke="#080f18" stroke-width="2.5"/></svg>';
+        const colors=['#ffc659','#fa6361','#59edbe','#8ddcff'];
+        for(let i=0;i<21;i++){
+            const x=10+i*20,t=((x+30)%160)/160;
+            const bulb=document.createElement('i');
+            bulb.style.cssText='left:'+x/4.2+'%;top:'+(-6+130*t*(1-t))+'px;color:'+colors[i%4]+';animation-delay:-'+(i*1.1%5)+'s';
+            lights.append(bulb);
+        }
+        for(let i=0;i<26;i++){
+            const flake=document.createElement('i'),star=i%4===0;
+            flake.textContent=star?'❄︎':'•';
+            const seconds=10+(i*7%13);
+            flake.style.cssText='left:'+((i*37+2)%100)+'%;--sway:'+(i%2?1:-1)*(10+i%18)+'px;font-size:'+
+                (star?12+i%6:7+i%5)+'px;opacity:'+(star ? .36 : .52)+';animation-duration:'+seconds+'s;animation-delay:-'+(seconds*((i*17)%26)/26)+'s';
+            snow.append(flake);
+        }
+        document.body.append(lights,snow);
+    }
+    let timer;
+    function syncWinter(){
+        clearTimeout(timer);
+        const now=new Date();
+        const p=Object.fromEntries(clock.formatToParts(now).map(part=>[part.type,Number(part.value)]));
+        const active=(p.month===12&&p.day>=10)||(p.month===1&&p.day<15);
+        const body=document.body;
+        if(active&&!body.classList.contains('winter'))decorate();
+        if(!active&&body.classList.contains('winter')){
+            document.getElementById('winter-lights')?.remove();
+            document.getElementById('winter-snow')?.remove();
+        }
+        body.classList.toggle('winter',active);
+        body.classList.toggle('winter-paused',active&&document.hidden);
+        if(!document.hidden){
+            const elapsed=((p.hour*60+p.minute)*60+p.second)*1000+now.getMilliseconds();
+            timer=setTimeout(syncWinter,86400000-elapsed+50);
+        }
+    }
+    document.addEventListener('visibilitychange',syncWinter);
+    window.addEventListener('pageshow',syncWinter);
+    syncWinter();
+})();
+</script><script>
 const tg=window.Telegram?.WebApp;document.body.classList.remove('light');localStorage.setItem('pushup-theme','dark');tg?.ready();tg?.expand();let data=null,tab=0,period='today',historyOpen=false,historyLoading=false,historyError='',viewedPerson=null,editorId=null,editValue=0;const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const names=['Рейтинг','Профиль','Больняки','Должники','Настройки'],icons=['🏆','👤','🏥','💸','⚙️'];let sickData=null,sickError='',sickEditor=null;function base(k,id){return +(data[k]?.[id]||0)}function extra(k,id){return +(data[k+'_manual']?.[id]||0)}function score(k,id){return base(k,id)+extra(k,id)}function scoreText(k,id){if(k==='today'&&data?.sick_today?.[id])return '🏥';const n=base(k,id),m=extra(k,id);return n+(m?' <span class="score-extra">(+'+m+')</span>':'')}function rank(which){return [...data.members].sort((a,b)=>score(which,b.id)-score(which,a.id)||a.name.localeCompare(b.name,'ru'))}function placeRank(r,i,which){if(i<0)return 0;const val=score(which,r[i].id);return 1+new Set(r.slice(0,i).map(m=>score(which,m.id)).filter(v=>v>val)).size}function line(m,i,which){const place=placeRank(rank(which),i,which);return '<div class="row clickable" onclick="showPerson('+m.id+')"><span>'+(place<=3?['🥇','🥈','🥉'][place-1]:place)+ ' <span class="avatar">👤</span> '+esc(m.name)+'</span><strong>'+scoreText(which,m.id)+'</strong></div>'}function stat(n,label,emoji){return '<div class="card">'+emoji+'<strong>'+n+'</strong><small class="muted">'+label+'</small></div>'}function historyDateLabel(d){if(d===data.date)return 'СЕГОДНЯ';const [y,m,day]=d.split('-');return day+'.'+m+'.'+y}
 function openHistoryDate(){const el=$('#history-date');if(el){try{el.showPicker()}catch(e){el.focus();el.click()}}}
 async function chooseRankingPeriod(value){if(value==='today'&&data.selected_date!==data.date){await selectHistoryDate(data.date);if(historyError)return}period=value;draw()}
