@@ -57,7 +57,7 @@ def build_application(settings,db):
         # and prevents the webhook from returning 503 on every retry.
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
-            text='💪 Отжиматор\\nРейтинг участников и личная статистика.',
+            text='💪 Отжиматор\nРейтинг участников и личная статистика.',
             reply_markup=keyboard)
 
     async def myid(update,context):
