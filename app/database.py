@@ -67,7 +67,7 @@ class Database:
         return rows[0] if rows else None
 
     def claim_next_pushup_attempt(self):
-        rows = self.client.rpc('claim_next_pushup_attempt').execute().data
+        rows = self.client.rpc('claim_pushup_or_failure').execute().data
         return rows[0] if rows else None
 
     def retry_or_fail_pushup_attempt(self, attempt_id: int, error: str,

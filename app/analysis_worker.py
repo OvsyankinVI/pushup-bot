@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+from html import escape
 import json
 import signal
 import sys
@@ -61,7 +62,43 @@ async def _isolated_pose_analysis(video_path, attempt_id, timeout=120):
                     attempt_id, peak_child_mb, proc.returncode)
 
 
+async def notify_failure(application, settings, db, attempt, reason):
+    chat_id = attempt['chat_id']
+    user_id = int(attempt['telegram_user_id'])
+    message_id = attempt['telegram_message_id']
+    try:
+        member = await asyncio.to_thread(db.member, chat_id, user_id)
+    except Exception as exc:
+        log_exception(logger, 'Video author lookup failed', exc, settings)
+        member = None
+    name = (member or {}).get('display_name') or 'Автор кружка'
+    mention = f'<a href="tg://user?id={user_id}">{escape(name)}</a>'
+    day = date.fromisoformat(attempt['report_date']).strftime('%d.%m.%Y')
+    try:
+        await application.bot.send_message(
+            chat_id=chat_id, reply_to_message_id=message_id, allow_sending_without_reply=True,
+            parse_mode='HTML',
+            text=(f'🚨 {mention}, не удалось обработать кружок за {day} после 3 попыток.\n'
+                  'Отжимания из этого кружка не засчитаны.\n\n'
+                  '🎥 Запиши новый кружок или попроси администратора проверить этот. '
+                  'Повторно отправлять то же видео не нужно — бот сочтёт его дублем.'))
+        logger.info('Video failure notice sent attempt_id=%s', attempt['id'])
+    except Exception as exc:
+        log_exception(logger, 'Video failure notice delivery failed', exc, settings)
+    await send_admin_alert(
+        application, settings,
+        "🚨 Не удалось обработать кружок после 3 попыток\n"
+        f"👤 {name}\n"
+        f"💬 Chat ID: {chat_id}\n"
+        f"🆔 Message ID: {message_id}\n"
+        f"❌ Ошибка: {reason}")
+
+
 async def process_attempt(application, settings, db, attempt):
+    if attempt.get('status') == 'failed':
+        # The last worker stopped before it could finish the third attempt.
+        await notify_failure(application, settings, db, attempt, 'ProcessingTimeout')
+        return
     attempt_id = attempt['id']
     chat_id = attempt['chat_id']
     user_id = attempt['telegram_user_id']
@@ -176,15 +213,7 @@ async def process_attempt(application, settings, db, attempt):
             rows = await asyncio.to_thread(
                 db.retry_or_fail_pushup_attempt, attempt_id, type(exc).__name__)
             if rows and rows[0].get('status') == 'failed':
-                member = await asyncio.to_thread(db.member, chat_id, user_id)
-                name = (member or {}).get('display_name') or str(user_id)
-                await send_admin_alert(
-                    application, settings,
-                    "🚨 Не удалось обработать кружок после 3 попыток\n"
-                    f"👤 {name}\n"
-                    f"💬 Chat ID: {chat_id}\n"
-                    f"🆔 Message ID: {message_id}\n"
-                    f"❌ Ошибка: {type(exc).__name__}")
+                await notify_failure(application, settings, db, attempt, type(exc).__name__)
         except Exception as db_exc:
             log_exception(logger,'Push-up queue failure update failed',db_exc,settings)
         log_exception(logger,'Push-up queue processing failed',exc,settings)
